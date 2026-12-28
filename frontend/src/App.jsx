@@ -1,84 +1,103 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import Header from "./components/Header";
 import InputForm from "./components/InputForm";
 import ProjectCard from "./components/ProjectCard";
 
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"
+).replace(/\/+$/, "");
+
 export default function App() {
   const [project, setProject] = useState(null);
+  const [lastInput, setLastInput] = useState(null);
+  const [previousTitles, setPreviousTitles] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [hasGenerated, setHasGenerated] = useState(false);
 
-  const handleGenerate = async ({ skillLevel, techStack, goal }) => {
+  const fetchIdea = async (input, avoidPrevious = false) => {
     setIsLoading(true);
     setError(null);
     setProject(null);
-    setHasGenerated(true);
+    setLastInput(input);
 
     try {
-      const response = await fetch("http://localhost:3001/api/generate", {
+      const response = await fetch(`${API_BASE_URL}/api/generate`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          skillLevel,
-          techStack,
-          goal
-        })
+          ...input,
+          previousTitles: avoidPrevious ? previousTitles.slice(-6) : [],
+        }),
       });
 
+      const data = await response.json().catch(() => null);
+
       if (!response.ok) {
-        throw new Error("Server error. Please try again.");
+        throw new Error(data?.error || "Could not generate a project idea. Please try again.");
       }
 
-      const data = await response.json();
       setProject(data);
+      setPreviousTitles((prev) => [...prev.filter((title) => title !== data.title), data.title].slice(-10));
     } catch (err) {
-      setError(err.message || "Something went wrong.");
+      if (err instanceof TypeError) {
+        setError("Could not reach the backend server. Make sure it is running.");
+      } else {
+        setError(err.message || "Something went wrong. Please try again.");
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleGenerate = (input) => {
+    fetchIdea(input, false);
+  };
+
+  const handleGenerateAnother = () => {
+    if (!lastInput || isLoading) return;
+    fetchIdea(lastInput, true);
+  };
+
   return (
-    <div style={{ minHeight: "100vh", background: "#f7f6f3" }}>
-      
-      {/* Navbar */}
-      <nav
-        style={{
-          padding: "16px 24px",
-          borderBottom: "1px solid #eee",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center"
-        }}
-      >
-        <h2 style={{ fontWeight: "600" }}>⚡ IdeaForge</h2>
-        <span style={{ fontSize: "12px", color: "#16a34a" }}>
-          Powered by AI
-        </span>
+    <div className="app-shell">
+      <nav className="navbar">
+        <div className="navbar-inner">
+          <div className="brand">
+            <span className="brand-mark">⚡</span>
+            <span className="brand-name">IdeaForge</span>
+          </div>
+          <span className="brand-tag">Powered by Claude API</span>
+        </div>
       </nav>
 
-      {/* Main */}
-      <main
-        style={{
-          maxWidth: "1000px",
-          margin: "40px auto",
-          padding: "0 20px"
-        }}
-      >
+      <main className="main-container">
+        <Header />
+
         <InputForm onGenerate={handleGenerate} isLoading={isLoading} />
 
-        <div style={{ marginTop: "30px" }}>
-          {isLoading && <p>Generating idea...</p>}
-
-          {error && (
-            <p style={{ color: "red" }}>
-              Generation Failed: {error}
-            </p>
+        <div className="result-wrapper">
+          {isLoading && (
+            <div className="status-card" role="status">
+              <span className="spinner spinner-dark" />
+              <p>Generating a project idea tailored to your stack…</p>
+            </div>
           )}
 
-          {project && <ProjectCard project={project} />}
+          {error && (
+            <div className="error-box" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
+
+          {!isLoading && project && (
+            <ProjectCard
+              project={project}
+              onGenerateAnother={handleGenerateAnother}
+              isLoading={isLoading}
+            />
+          )}
         </div>
       </main>
     </div>

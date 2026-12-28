@@ -1,61 +1,98 @@
+require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
+const { rateLimit } = require("express-rate-limit");
+const { generateProjectIdea } = require("./services/claudeService");
 
 const app = express();
-const PORT = 3001;
+const PORT = Number.parseInt(process.env.PORT, 10) || 3001;
+const FRONTEND_URL = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
 
-app.use(cors());
-app.use(express.json());
+const VALID_SKILL_LEVELS = ["Beginner", "Intermediate", "Advanced"];
+const VALID_GOALS = ["portfolio", "internship", "hackathon", "startup"];
 
-app.get("/", (req, res) => {
-  res.send("Backend is running successfully 🚀");
+app.use(
+  cors({
+    origin: FRONTEND_URL,
+    methods: ["POST", "GET"],
+  })
+);
+app.use(express.json({ limit: "32kb" }));
+
+const generateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    error: "Too many requests. Please wait a few minutes before generating again.",
+  },
 });
 
-app.post("/api/generate", (req, res) => {
-  const { skillLevel, techStack, goal } = req.body;
+app.post("/api/generate", generateLimiter, async (req, res) => {
+  const { skillLevel, techStack, goal, previousTitles } = req.body || {};
 
-  if (!skillLevel || !techStack || !goal) {
+  if (!VALID_SKILL_LEVELS.includes(skillLevel)) {
     return res.status(400).json({
-      error: "Missing required fields",
+      error: "Skill level must be Beginner, Intermediate, or Advanced.",
     });
   }
 
-  const projectIdea = {
-    title: "AI Habit Tracker",
-    description:
-      "A productivity web application that helps users track daily habits and provides AI-style insights to improve consistency and productivity.",
+  const normalizedTechStack = Array.isArray(techStack)
+    ? techStack.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim())
+    : typeof techStack === "string"
+    ? techStack.split(",").map((item) => item.trim()).filter(Boolean)
+    : [];
 
-    features: [
-      "Daily habit tracking dashboard",
-      "Progress analytics with charts",
-      "Smart reminders and notifications",
-      "Goal setting system",
-      "Productivity insights"
-    ],
+  if (normalizedTechStack.length === 0 || normalizedTechStack.length > 12) {
+    return res.status(400).json({
+      error: "Please select between 1 and 12 technologies.",
+    });
+  }
 
-    techStack: techStack,
+  const normalizedGoal = typeof goal === "string" ? goal.trim().toLowerCase() : "";
+  if (!VALID_GOALS.includes(normalizedGoal)) {
+    return res.status(400).json({
+      error: "Goal must be portfolio, internship, hackathon, or startup.",
+    });
+  }
 
-    roadmap: [
-      "Step 1: Build the React frontend UI",
-      "Step 2: Create backend API using Node.js and Express",
-      "Step 3: Implement habit tracking logic",
-      "Step 4: Add analytics dashboard",
-      "Step 5: Deploy the application"
-    ],
+  const safePreviousTitles = Array.isArray(previousTitles)
+    ? previousTitles
+        .filter((title) => typeof title === "string" && title.trim())
+        .map((title) => title.trim().slice(0, 120))
+        .slice(0, 10)
+    : [];
 
-    difficulty: skillLevel,
+  try {
+    const projectIdea = await generateProjectIdea({
+      skillLevel,
+      techStack: normalizedTechStack,
+      goal: normalizedGoal,
+      previousTitles: safePreviousTitles,
+    });
 
-    improvements: [
-      "Add mobile app support",
-      "Add AI habit prediction",
-      "Add community challenges"
-    ]
-  };
-
-  res.json(projectIdea);
+    return res.status(200).json(projectIdea);
+  } catch (error) {
+    console.error("Generation error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      error: error.statusCode ? error.message : "Something went wrong. Please try again.",
+    });
+  }
 });
 
-// Start server
+app.use((req, res) => {
+  res.status(404).json({ error: "Route not found." });
+});
+
+app.use((err, req, res, next) => {
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "Invalid JSON in request body." });
+  }
+  return res.status(500).json({ error: "Unexpected server error." });
+});
+
 app.listen(PORT, () => {
-  console.log(`✅ Backend running at http://localhost:${PORT}`);
+  console.log(`Server running at http://localhost:${PORT}`);
 });

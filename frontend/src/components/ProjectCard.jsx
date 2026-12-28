@@ -1,135 +1,110 @@
-import React, { useState } from "react";
+import { useState } from "react";
 
-const DIFFICULTY_COLORS = {
-  Beginner: { bg: "rgba(0,255,136,0.1)", border: "rgba(0,255,136,0.3)", text: "#00ff88" },
-  Intermediate: { bg: "rgba(255,165,0,0.1)", border: "rgba(255,165,0,0.3)", text: "#ffa500" },
-  Advanced: { bg: "rgba(255,60,60,0.1)", border: "rgba(255,60,60,0.3)", text: "#ff3c3c" }
+const DIFFICULTY_CLASSES = {
+  Beginner: "pill-beginner",
+  Intermediate: "pill-intermediate",
+  Advanced: "pill-advanced",
 };
 
-function Section({ label, children }) {
-  return (
-    <div style={{ marginBottom: "24px" }}>
-      <p style={{ fontWeight: "600", marginBottom: "10px" }}>{label}</p>
-      {children}
-    </div>
-  );
-}
+const formatProjectText = (project) => {
+  const techList = (project.techStack || []).join(", ");
+  const featureLines = (project.features || []).map((feature) => `- ${feature}`).join("\n");
+  const roadmapLines = (project.roadmap || [])
+    .map((step, index) => `${index + 1}. ${step}`)
+    .join("\n");
 
-export default function ProjectCard({ project }) {
+  return [
+    `Project Title: ${project.title}`,
+    `Difficulty: ${project.difficulty}`,
+    "",
+    `Description:\n${project.description}`,
+    "",
+    `Recommended Tech Stack:\n${techList}`,
+    "",
+    `Core Features:\n${featureLines}`,
+    "",
+    `Development Roadmap:\n${roadmapLines}`,
+  ].join("\n");
+};
+
+export default function ProjectCard({ project, onGenerateAnother, isLoading }) {
   const [copied, setCopied] = useState(false);
 
   if (!project) return null;
 
-  const features = project.features || [];
-  const roadmap = project.roadmap || [];
-  const improvements = project.improvements || [];
+  const techStack = Array.isArray(project.techStack) ? project.techStack : [];
+  const features = Array.isArray(project.features) ? project.features : [];
+  const roadmap = Array.isArray(project.roadmap) ? project.roadmap : [];
+  const difficultyClass = DIFFICULTY_CLASSES[project.difficulty] || "pill-intermediate";
 
-  const techStack = Array.isArray(project.techStack)
-    ? project.techStack
-    : project.techStack
-    ? project.techStack.split(",")
-    : [];
-
-  const handleCopy = () => {
-    const text = `
-PROJECT IDEA: ${project.title}
-
-${project.description}
-
-FEATURES:
-${features.map((f, i) => `${i + 1}. ${f}`).join("\n")}
-
-TECH STACK:
-${techStack.join(", ")}
-
-ROADMAP:
-${roadmap.map((r, i) => `${i + 1}. ${r}`).join("\n")}
-
-DIFFICULTY: ${project.difficulty}
-
-IMPROVEMENTS:
-${improvements.map((i) => `• ${i}`).join("\n")}
-`;
-
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(formatProjectText(project));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
   };
 
-  const diffColors =
-    DIFFICULTY_COLORS[project.difficulty] || DIFFICULTY_COLORS.Intermediate;
-
   return (
-    <div
-      style={{
-        padding: "24px",
-        borderRadius: "12px",
-        border: "1px solid #ccc",
-        marginTop: "20px",
-        background: "#111",
-        color: "white"
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between" }}>
+    <article className="card fade-up">
+      <div className="result-header">
         <div>
-          <span
-            style={{
-              background: diffColors.bg,
-              border: `1px solid ${diffColors.border}`,
-              color: diffColors.text,
-              padding: "4px 10px",
-              borderRadius: "6px",
-              fontSize: "12px"
-            }}
-          >
-            {project.difficulty}
-          </span>
-
-          <h2 style={{ marginTop: "10px" }}>{project.title}</h2>
+          <span className={`pill ${difficultyClass}`}>{project.difficulty}</span>
+          <h2 className="result-title">{project.title}</h2>
         </div>
 
-        <button onClick={handleCopy}>
-          {copied ? "Copied!" : "Copy"}
-        </button>
+        <div className="result-actions">
+          <button type="button" className="btn-secondary" onClick={handleCopy}>
+            {copied ? "✓ Copied" : "Copy Details"}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary btn-accent-outline"
+            onClick={onGenerateAnother}
+            disabled={isLoading}
+          >
+            Generate Another Idea
+          </button>
+        </div>
       </div>
 
-      <p style={{ marginTop: "10px" }}>{project.description}</p>
+      <div className="result-body">
+        <p className="result-description">{project.description}</p>
 
-      <Section label="Features">
-        <ul>
-          {features.map((f, i) => (
-            <li key={i}>{f}</li>
-          ))}
-        </ul>
-      </Section>
+        <section className="result-section">
+          <h3 className="section-heading">Recommended Tech Stack</h3>
+          <div className="stack-tags">
+            {techStack.map((tech) => (
+              <span key={tech} className="stack-tag">
+                {tech}
+              </span>
+            ))}
+          </div>
+        </section>
 
-      <Section label="Tech Stack">
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          {techStack.map((t, i) => (
-            <span key={i} style={{ border: "1px solid #444", padding: "4px 8px" }}>
-              {t}
-            </span>
-          ))}
-        </div>
-      </Section>
-
-      <Section label="Roadmap">
-        <ol>
-          {roadmap.map((r, i) => (
-            <li key={i}>{r}</li>
-          ))}
-        </ol>
-      </Section>
-
-      {improvements.length > 0 && (
-        <Section label="Future Improvements">
-          <ul>
-            {improvements.map((imp, i) => (
-              <li key={i}>{imp}</li>
+        <section className="result-section">
+          <h3 className="section-heading">Core Features</h3>
+          <ul className="feature-list">
+            {features.map((feature, index) => (
+              <li key={index}>{feature}</li>
             ))}
           </ul>
-        </Section>
-      )}
-    </div>
+        </section>
+
+        <section className="result-section">
+          <h3 className="section-heading">Development Roadmap</h3>
+          <ol className="roadmap-list">
+            {roadmap.map((step, index) => (
+              <li key={index} className="roadmap-item">
+                <span className="roadmap-number">{index + 1}</span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </article>
   );
 }
