@@ -7,15 +7,26 @@ const { generateProjectIdea } = require("./services/claudeService");
 
 const app = express();
 const PORT = Number.parseInt(process.env.PORT, 10) || 3001;
-const FRONTEND_URL = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
 
 const VALID_SKILL_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 const VALID_GOALS = ["portfolio", "internship", "hackathon", "startup"];
 
+app.set("trust proxy", 1);
+
 app.use(
   cors({
-    origin: FRONTEND_URL,
-    methods: ["POST", "GET"],
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ["POST", "GET", "OPTIONS"],
+    allowedHeaders: ["Content-Type"],
   })
 );
 app.use(express.json({ limit: "32kb" }));
@@ -28,6 +39,10 @@ const generateLimiter = rateLimit({
   message: {
     error: "Too many requests. Please wait a few minutes before generating again.",
   },
+});
+
+app.get("/", (req, res) => {
+  res.status(200).json({ status: "ok" });
 });
 
 app.post("/api/generate", generateLimiter, async (req, res) => {
