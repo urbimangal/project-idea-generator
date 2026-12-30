@@ -1,7 +1,7 @@
 export default function Header() {
   return (
     <header className="hero">
-      <div className="hero-chip">Claude API · Developer Tool</div>
+      <div className="hero-chip">Gemini API · Developer Tool</div>
       <h1 className="hero-title">
         Project Idea <em>Generator</em>
       </h1>

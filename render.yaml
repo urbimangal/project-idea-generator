@@ -10,9 +10,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: ANTHROPIC_MODEL
-        value: claude-sonnet-5-6
-      - key: ANTHROPIC_API_KEY
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_API_KEY
         sync: false
       - key: FRONTEND_URL
         sync: false

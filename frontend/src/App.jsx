@@ -68,7 +68,7 @@ export default function App() {
             <span className="brand-mark">⚡</span>
             <span className="brand-name">IdeaForge</span>
           </div>
-          <span className="brand-tag">Powered by Claude API</span>
+          <span className="brand-tag">Powered by Gemini API</span>
         </div>
       </nav>
 

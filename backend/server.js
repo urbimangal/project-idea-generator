@@ -3,7 +3,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
-const { generateProjectIdea } = require("./services/claudeService");
+const { generateProjectIdea } = require("./services/geminiService");
 
 const app = express();
 const PORT = Number.parseInt(process.env.PORT, 10) || 3001;

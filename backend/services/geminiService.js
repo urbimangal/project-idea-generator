@@ -1,23 +1,22 @@
-const Anthropic = require("@anthropic-ai/sdk");
+const { GoogleGenAI, Type } = require("@google/genai");
 
-const DEFAULT_MODEL = "claude-sonnet-5-6";
+const DEFAULT_MODEL = "gemini-3.8-flash";
 const VALID_DIFFICULTIES = ["Beginner", "Intermediate", "Advanced"];
 
 const PROJECT_IDEA_SCHEMA = {
-  type: "object",
+  type: Type.OBJECT,
   properties: {
-    title: { type: "string" },
-    description: { type: "string" },
-    techStack: { type: "array", items: { type: "string" } },
-    features: { type: "array", items: { type: "string" } },
-    roadmap: { type: "array", items: { type: "string" } },
+    title: { type: Type.STRING },
+    description: { type: Type.STRING },
+    techStack: { type: Type.ARRAY, items: { type: Type.STRING } },
+    features: { type: Type.ARRAY, items: { type: Type.STRING } },
+    roadmap: { type: Type.ARRAY, items: { type: Type.STRING } },
     difficulty: {
-      type: "string",
+      type: Type.STRING,
       enum: ["Beginner", "Intermediate", "Advanced"],
     },
   },
   required: ["title", "description", "techStack", "features", "roadmap", "difficulty"],
-  additionalProperties: false,
 };
 
 const createServiceError = (statusCode, message) => {
@@ -61,13 +60,13 @@ const validateProjectIdea = (rawIdea, fallbackDifficulty) => {
 };
 
 const generateProjectIdea = async ({ skillLevel, techStack, goal, previousTitles = [] }) => {
-  const apiKey = (process.env.ANTHROPIC_API_KEY || "").trim();
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey || apiKey === "your_api_key") {
-    throw createServiceError(503, "ANTHROPIC_API_KEY is not configured on the server.");
+    throw createServiceError(503, "GEMINI_API_KEY is not configured on the server.");
   }
 
-  const client = new Anthropic({ apiKey, timeout: 30000 });
-  const model = (process.env.ANTHROPIC_MODEL || DEFAULT_MODEL).trim();
+  const ai = new GoogleGenAI({ apiKey });
+  const model = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim();
 
   const avoidLine =
     previousTitles.length > 0
@@ -88,34 +87,35 @@ Include:
 - A simple step-by-step development roadmap (5 steps)
 - Difficulty level matching the user's skill level`;
 
+  const controller = new AbortController();
+  const timeoutHandle = setTimeout(() => controller.abort(), 30000);
+
   try {
-    const response = await client.messages.create({
+    const response = await ai.models.generateContent({
       model,
-      max_tokens: 1500,
-      messages: [{ role: "user", content: prompt }],
-      output_config: {
-        format: {
-          type: "json_schema",
-          schema: PROJECT_IDEA_SCHEMA,
-        },
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: PROJECT_IDEA_SCHEMA,
+        abortSignal: controller.signal,
       },
     });
 
-    if (response.stop_reason === "max_tokens" || response.stop_reason === "refusal" || response.stop_reason === "schema_enforcement_failed") {
+    const finishReason = response.candidates?.[0]?.finishReason;
+    if (finishReason === "MAX_TOKENS" || finishReason === "SAFETY" || finishReason === "RECITATION") {
       throw createServiceError(502, "Could not generate a complete project idea. Please try again.");
     }
 
-    const textBlock = Array.isArray(response.content)
-      ? response.content.find((block) => block.type === "text" && typeof block.text === "string")
-      : null;
-
-    if (!textBlock) {
+    const rawText = typeof response.text === "string" ? response.text.trim() : "";
+    if (!rawText) {
       throw createServiceError(502, "AI returned an empty response. Please try again.");
     }
 
+    const cleanedText = rawText.replace(/^```(?:json)?\s*|\s*```$/gi, "").trim();
+
     let parsed;
     try {
-      parsed = JSON.parse(textBlock.text.trim());
+      parsed = JSON.parse(cleanedText);
     } catch {
       throw createServiceError(502, "AI returned invalid JSON. Please try again.");
     }
@@ -123,16 +123,20 @@ Include:
     return validateProjectIdea(parsed, skillLevel);
   } catch (error) {
     if (error.statusCode) throw error;
-    if (error.name === "APIConnectionTimeoutError" || error.name === "AbortError") {
+    if (error.name === "AbortError") {
       throw createServiceError(504, "The AI request timed out. Please try again.");
     }
-    if (error.status === 401 || error.status === 403) {
-      throw createServiceError(503, "Invalid Anthropic API key configured on the server.");
+    const status = error.status || error.code;
+    const message = typeof error.message === "string" ? error.message : "";
+    if (status === 401 || status === 403 || message.includes("API_KEY_INVALID")) {
+      throw createServiceError(503, "Invalid Gemini API key configured on the server.");
     }
-    if (error.status === 429) {
+    if (status === 429 || message.includes("RESOURCE_EXHAUSTED")) {
       throw createServiceError(429, "AI service rate limit reached. Please try again shortly.");
     }
     throw createServiceError(502, "Failed to generate project idea. Please try again.");
+  } finally {
+    clearTimeout(timeoutHandle);
   }
 };
 
