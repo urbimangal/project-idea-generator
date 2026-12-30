@@ -88,7 +88,7 @@ Include:
 - Difficulty level matching the user's skill level`;
 
   const controller = new AbortController();
-  const timeoutHandle = setTimeout(() => controller.abort(), 30000);
+  const timeoutHandle = setTimeout(() => controller.abort(), 90000);
 
   try {
     const response = await ai.models.generateContent({
