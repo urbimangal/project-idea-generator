@@ -122,6 +122,12 @@ Include:
 
     return validateProjectIdea(parsed, skillLevel);
   } catch (error) {
+    console.error("Gemini API Debug:", {
+      name: error.name,
+      status: error.status,
+      code: error.code,
+      message: error.message,
+    });
     if (error.statusCode) throw error;
     if (error.name === "AbortError") {
       throw createServiceError(504, "The AI request timed out. Please try again.");
